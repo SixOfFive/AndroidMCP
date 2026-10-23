@@ -694,6 +694,17 @@ object Capabilities {
             defaultOn = false, phase = Phase.V1_1, highImpact = true, rootRequired = false,
         ),
         CapabilityMeta(
+            id = "run_command", title = "Run command (app sandbox)",
+            why = listOf(
+                "Run a shell command inside the app's OWN private workspace — build scripts, git, or any tool placed there",
+                "Give an LLM a no-root, on-device place to make and run software, isolated from the rest of the device",
+            ),
+            permissions = emptyList(), // runs in the app's own sandbox — no Android permission, no elevation
+            dataExposed = "Only what the command touches inside the app's private workspace — no device data unless the command itself fetches it",
+            risk = "High — arbitrary command execution, but confined to the app sandbox (no root, no Android permission; the data dir is noexec)",
+            defaultOn = false, phase = Phase.V1_1, highImpact = true, rootRequired = false,
+        ),
+        CapabilityMeta(
             id = "elevated_current_app", title = "Foreground app (Shizuku/root)",
             why = listOf(
                 "Report the app/activity currently in the foreground via the shell (needs Shizuku or root)",
@@ -776,6 +787,7 @@ object Capabilities {
         Category("clipboard", "Clipboard"),
         Category("actions", "Actions & apps"),
         Category("accessibility", "Accessibility (read & control screen)"),
+        Category("shell", "Shell & build (app sandbox)"),
         Category("elevated", "Elevated (Shizuku / root)"),
     )
 
@@ -796,6 +808,7 @@ object Capabilities {
         "set_volume", "media_control", "toast", "share_text", "open_settings", "speak",
         "place_call", "set_alarm" -> "actions"
         "read_screen", "global_action", "tap", "swipe", "type_text" -> "accessibility"
+        "run_command" -> "shell"
         "root_screenshot", "root_shell", "elevated_input", "elevated_current_app", "elevated_settings" -> "elevated"
         else -> "actions"
     }

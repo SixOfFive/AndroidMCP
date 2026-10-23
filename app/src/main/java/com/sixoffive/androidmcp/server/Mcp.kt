@@ -854,6 +854,7 @@ object Mcp {
         "elevated_settings" -> listOf(textBlk(elevatedSettings(ctx, args)))
         "root_screenshot" -> rootScreenshot()
         "root_shell" -> listOf(textBlk(rootShell(args)))
+        "run_command" -> listOf(textBlk(runCommand(ctx, args)))
         else -> listOf(textBlk("not implemented: ${cap.id}"))
     }
 
@@ -2589,6 +2590,50 @@ object Mcp {
     private fun rootShell(args: JsonObject): String {
         val cmd = args["command"]?.jsonPrimitive?.contentOrNull ?: throw ToolArgError("provide a 'command' to run")
         return Elevated.exec(cmd).ifBlank { "(no output)" }.take(20000)
+    }
+
+    // ---- run_command (app-sandbox shell) ----
+    // A no-root command runner confined to the app's OWN private workspace. It needs no Android
+    // permission and no elevation — it is just the app running `sh -c` on itself. Two Android
+    // realities shape it:
+    //  - The app data dir is mounted **noexec** (API 29+), so a binary written into the workspace
+    //    cannot be exec'd directly. The one executable location is the app's nativeLibraryDir, so we
+    //    put it first on PATH — bundle a compiler or other tool as a lib*.so to make it runnable.
+    //  - The command runs inside ONE HTTP request on a shared IO pool, so it reuses Elevated.drain:
+    //    stderr merged, output capped at 1 MB, and the caller's thread released after the timeout no
+    //    matter what the child's descendants do.
+    private fun runCommand(ctx: Context, args: JsonObject): String {
+        val command = args["command"]?.jsonPrimitive?.contentOrNull?.takeUnless { it.isBlank() }
+            ?: throw ToolArgError("provide a 'command' to run")
+        val workspace = java.io.File(ctx.filesDir, "workspace").apply { mkdirs() }
+        val nativeLibDir = ctx.applicationInfo.nativeLibraryDir
+        val path = "$nativeLibDir:/system/bin:/system/xbin"
+        val pb = ProcessBuilder("/system/bin/sh", "-c", command)
+            .directory(workspace)
+            .redirectErrorStream(true) // merge stderr so drain() reads one pipe
+        pb.environment().also { env ->
+            env["PATH"] = path + (env["PATH"]?.let { ":$it" } ?: "")
+            env["HOME"] = workspace.absolutePath
+            env["TMPDIR"] = workspace.absolutePath
+        }
+        val proc = try {
+            pb.start()
+        } catch (e: Exception) {
+            throw ToolExecError("could not start the sandbox shell: ${e.message}")
+        }
+        val r = Elevated.drain(proc)
+        return buildString {
+            appendLine("workspace: ${workspace.absolutePath}")
+            appendLine("path: $path")
+            appendLine(
+                when {
+                    r.timedOut -> "exit: killed after ${Elevated.EXEC_TIMEOUT_MS / 1000}s (command did not finish)"
+                    r.exitCode == null -> "exit: (not reported)"
+                    else -> "exit: ${r.exitCode}"
+                }
+            )
+            append(r.text().ifBlank { "(no output)" })
+        }
     }
 
     private fun runShortcut(ctx: Context, args: JsonObject): String {

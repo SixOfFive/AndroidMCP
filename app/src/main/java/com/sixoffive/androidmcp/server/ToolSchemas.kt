@@ -508,6 +508,17 @@ internal object ToolSchemas {
             ),
             destructive = true,
         ),
+        "run_command" to Spec(
+            "Run a shell command inside the app's OWN private workspace directory (sandbox) via `sh -c`. " +
+                "No root and no Android permission. The data dir is mounted noexec, so a binary written into the " +
+                "workspace cannot be executed directly — the one executable location is the app's native-library " +
+                "dir, which is placed on PATH (bundle compilers or other tools there as lib*.so). Shell builtins and " +
+                "the system toybox applets (ls, cat, grep, sed, awk, find, tar, git if present, …) are available. " +
+                "stdout and stderr are merged, output is capped at 1 MB, and the command is killed after 20 seconds, " +
+                "so use bounded forms. The working directory and PATH are reported at the top of the output.",
+            listOf(str("command", "Shell command line, run through `sh -c` in the app's private workspace.", required = true)),
+            destructive = true, openWorld = true,
+        ),
         "root_shell" to Spec(
             "Run an arbitrary shell command with elevated privilege (Shizuku's uid 2000, or root's uid 0). " +
                 "Output is capped at 1 MB and the command is killed after 20 seconds, so use bounded " +

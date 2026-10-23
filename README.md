@@ -12,7 +12,7 @@ mic and files is a remotely-controllable surveillance surface — so every capab
 on the device *every time*. When something is blocked, the server tells the model exactly what
 to turn on.
 
-> **Status: feature-complete and device-verified.** 68 tools, a default-deny double gate,
+> **Status: feature-complete and device-verified.** 69 tools, a default-deny double gate,
 > per-call approval, hashed bearer tokens with per-token capability scoping, optional
 > self-signed TLS, optional remote approval via MCP elicitation, and a Compose config UI — all
 > built and tested on real hardware (a Samsung phone and a Unisoc tablet) over **LAN** and
@@ -90,7 +90,7 @@ the fix. A blocked call returns a normal result with `isError: true` plus machin
 
 ## Capabilities
 
-All default-OFF except `list_capabilities`. The 63 below need **no root**; five optional
+All default-OFF except `list_capabilities`. The 64 below need **no root**; five optional
 **elevated** tools (Shizuku *or* root) are covered under [Root vs non-root](#root-vs-non-root).
 All device-verified. Tools whose hardware is absent (e.g. `dial` on a Wi-Fi-only tablet) are
 auto-marked unavailable and refuse with `HARDWARE_UNAVAILABLE`.
@@ -159,6 +159,7 @@ auto-marked unavailable and refuse with `HARDWARE_UNAVAILABLE`.
 | `speak` | Read text aloud (text-to-speech) | none | |
 | `share_text` | Open the share sheet with text | none | ✓ |
 | `open_settings` | Open a Settings screen | none | |
+| `run_command` | Run a shell command in the app's **own private workspace** (sandbox, no root) | none | ✓ |
 
 Photos/audio/screenshots return proper MCP `image`/`audio` content blocks — or, with **Media as
 links** on, a short-lived `resource_link` URL the client fetches (an unguessable one-time key,
@@ -176,6 +177,17 @@ links** on, a short-lived `resource_link` URL the client fetches (an unguessable
 hits a hard ceiling — surfaced as honest refusals, never faked: truly silent screenshots,
 background camera/mic cold-start, background clipboard reads, system-wide input injection, and
 IMEI/serial are all unavailable to a normal app.
+
+**On-device builds without root — `run_command`.** A no-root command runner confined to the
+app's *own* private workspace (`filesDir/workspace`), so an LLM has an on-device place to make
+and run software. It needs no Android permission and no elevation — it is just the app running
+`/system/bin/sh -c` on itself — and, like everything else, it is default-off and asks for a tap on
+the device every call. Two Android realities bound it honestly: the app data dir is mounted
+**noexec**, so a binary written into the workspace cannot be run directly — the one executable
+location is the app's native-library dir, which is placed first on `PATH` (bundle a compiler or
+other tool as a `lib*.so` to make it runnable). Out of the box you get the system shell, the
+toybox applets, and whatever you ship; a full C toolchain is not bundled yet. Output is merged
+(stdout+stderr), capped at 1 MB, and killed after 20 s.
 
 An **optional elevated tier** adds five tools — `root_screenshot` (silent capture),
 `root_shell` (arbitrary shell command), `elevated_input` (system-wide tap/swipe/text/key),
